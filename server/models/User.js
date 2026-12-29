@@ -1,5 +1,13 @@
 const mongoose = require('mongoose');
+const argon2 = require('argon2');
 const bcrypt = require('bcryptjs');
+
+const passwordHashOptions = {
+  type: argon2.argon2id,
+  memoryCost: 19 * 1024,
+  timeCost: 2,
+  parallelism: 1,
+};
 
 const userSchema = new mongoose.Schema(
   {
@@ -41,14 +49,26 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  this.password = await bcrypt.hash(this.password, 12);
-  next();
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+  this.password = await argon2.hash(this.password, passwordHashOptions);
 });
 
 userSchema.methods.comparePassword = async function (candidate) {
+  if (typeof candidate !== 'string') return false;
+  if (this.password.startsWith('$argon2id$')) {
+    return argon2.verify(this.password, candidate);
+  }
   return bcrypt.compare(candidate, this.password);
+};
+
+userSchema.methods.upgradePasswordHash = async function (candidate) {
+  const previousHash = this.password;
+  // At bcrypt's 72-byte boundary, the original password may have been truncated.
+  if (!previousHash.startsWith('$2') || Buffer.byteLength(candidate) >= 72) return;
+
+  const password = await argon2.hash(candidate, passwordHashOptions);
+  await this.constructor.updateOne({ _id: this._id, password: previousHash }, { $set: { password } });
 };
 
 userSchema.methods.toJSON = function () {

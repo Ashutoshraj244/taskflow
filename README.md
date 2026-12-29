@@ -31,7 +31,7 @@ It's not trying to be Notion or Linear — it's a focused productivity tool with
 - Socket.io
 - express-validator
 - express-rate-limit
-- bcryptjs
+- Argon2id for password hashing, bcryptjs for existing hashes
 
 ---
 
@@ -80,7 +80,9 @@ Component organization is by feature rather than by type (no flat `components/` 
 
 ## Database schemas
 
-**User** — name, email, password (bcrypt), avatar, joinedWorkspaces[], lastLogin, timestamps
+**User** — name, email, password hash (Argon2id or legacy bcrypt), avatar, joinedWorkspaces[], lastLogin, timestamps
+
+New and changed passwords use Argon2id. Existing bcrypt hashes are upgraded on successful login when the password is under 72 bytes. At 72 bytes or more, the hash is upgraded when the user changes their password.
 
 **Workspace** — name, description, owner (ref), members[] (user ref + role), inviteCode, themeColor, timestamps
 
