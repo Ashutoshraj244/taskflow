@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const argon2 = require('argon2');
-const bcrypt = require('bcryptjs');
 
 const passwordHashOptions = {
   type: argon2.argon2id,
@@ -55,20 +54,8 @@ userSchema.pre('save', async function () {
 });
 
 userSchema.methods.comparePassword = async function (candidate) {
-  if (typeof candidate !== 'string') return false;
-  if (this.password.startsWith('$argon2id$')) {
-    return argon2.verify(this.password, candidate);
-  }
-  return bcrypt.compare(candidate, this.password);
-};
-
-userSchema.methods.upgradePasswordHash = async function (candidate) {
-  const previousHash = this.password;
-  // At bcrypt's 72-byte boundary, the original password may have been truncated.
-  if (!previousHash.startsWith('$2') || Buffer.byteLength(candidate) >= 72) return;
-
-  const password = await argon2.hash(candidate, passwordHashOptions);
-  await this.constructor.updateOne({ _id: this._id, password: previousHash }, { $set: { password } });
+  if (typeof candidate !== 'string' || !this.password?.startsWith('$argon2id$')) return false;
+  return argon2.verify(this.password, candidate);
 };
 
 userSchema.methods.toJSON = function () {
